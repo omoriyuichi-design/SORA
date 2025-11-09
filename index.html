@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+
+  <head>
+    <meta charset="UTF-8">
+    <title>Untitled</title>
+    
+
+  </head>
+    
+  <body>
+  <!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>自然速度上昇版ブロック崩し</title>
+<style>
+  canvas {
+    background: #000;
+    display: block;
+    margin: 50px auto;
+    border: 2px solid #fff;
+  }
+  body {
+    background-color: #222;
+    color: #fff;
+    text-align: center;
+    font-family: sans-serif;
+  }
+</style>
+</head>
+<body>
+<h1>自然速度上昇版ブロック崩し</h1>
+<canvas id="gameCanvas" width="480" height="320"></canvas>
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+// パドル
+let paddleHeight = 10;
+let paddleWidth = 75;
+let paddleX = (canvas.width - paddleWidth) / 2;
+let rightPressed = false;
+let leftPressed = false;
+let paddleExtended = false;
+let paddleExtendTimeout = null;
+
+// ブロック
+const brickRowCount = 3;
+const brickColumnCount = 6;
+const brickWidth = 60;
+const brickHeight = 20;
+const brickPadding = 10;
+const brickOffsetTop = 30;
+const brickOffsetLeft = 30;
+
+// ボール
+let balls = [
+  { x: canvas.width/2, y: canvas.height-30, dx: 2, dy: -2, radius: 8, speed: 1.0, piercing: false }
+];
+
+// ブロック生成
+let bricks = [];
+function createBricks() {
+  bricks = [];
+  for (let c = 0; c < brickColumnCount; c++) {
+    bricks[c] = [];
+    for (let r = 0; r < brickRowCount; r++) {
+      bricks[c][r] = { x: 0, y: 0, status: 1 };
+    }
+  }
+}
+createBricks();
+
+let score = 0;
+let isGameOver = false;
+
+// キー入力
+document.addEventListener("keydown", e => {
+  if (e.key === "Right" || e.key === "ArrowRight") rightPressed = true;
+  else if (e.key === "Left" || e.key === "ArrowLeft") leftPressed = true;
+});
+document.addEventListener("keyup", e => {
+  if (e.key === "Right" || e.key === "ArrowRight") rightPressed = false;
+  else if (e.key === "Left" || e.key === "ArrowLeft") leftPressed = false;
+});
+
+// 衝突判定
+function collisionDetection(ball) {
+  let anyBricksLeft = false;
+  for (let c = 0; c < brickColumnCount; c++) {
+    for (let r = 0; r < brickRowCount; r++) {
+      const b = bricks[c][r];
+      if (b.status === 1) {
+        anyBricksLeft = true;
+        if (ball.x > b.x && ball.x < b.x + brickWidth && ball.y > b.y && ball.y < b.y + brickHeight) {
+          if (!ball.piercing) ball.dy = -ball.dy;
+          b.status = 0;
+          score++;
+
+          // ブロック破壊ごとにボール速度微増
+          balls.forEach(b => b.speed += 0.02);
+
+          if (score % 5 === 0) triggerRandomEffect(ball);
+        }
+      }
+    }
+  }
+  if (!anyBricksLeft) createBricks();
+}
+
+// ランダム効果
+function triggerRandomEffect(ball) {
+  const effect = Math.floor(Math.random() * 2); // 0: 新ボール, 1: パドル拡張, 2は貫通廃止
+  switch (effect) {
+    case 0: addNewBall(); break;
+    case 1: extendPaddle(); break;
+  }
+}
+
+function addNewBall() {
+  balls.push({
+    x: canvas.width / 2,
+    y: canvas.height - 30,
+    dx: (Math.random() * 4 - 2) || 2,
+    dy: -2,
+    radius: 8,
+    speed: 1.0,
+    piercing: false
+  });
+}
+
+function extendPaddle() {
+  if (paddleExtended) return;
+  paddleWidth *= 1.8;
+  paddleExtended = true;
+  if (paddleExtendTimeout) clearTimeout(paddleExtendTimeout);
+  paddleExtendTimeout = setTimeout(() => {
+    paddleWidth /= 1.8;
+    paddleExtended = false;
+  }, 15000);
+}
+
+// 描画
+function drawBricks() {
+  for (let c = 0; c < brickColumnCount; c++) {
+    for (let r = 0; r < brickRowCount; r++) {
+      if (bricks[c][r].status === 1) {
+        const brickX = c * (brickWidth + brickPadding) + brickOffsetLeft;
+        const brickY = r * (brickHeight + brickPadding) + brickOffsetTop;
+        bricks[c][r].x = brickX;
+        bricks[c][r].y = brickY;
+        ctx.beginPath();
+        ctx.rect(brickX, brickY, brickWidth, brickHeight);
+        ctx.fillStyle = "#ff6347";
+        ctx.fill();
+        ctx.closePath();
+      }
+    }
+  }
+}
+
+function drawPaddle() {
+  ctx.beginPath();
+  ctx.rect(paddleX, canvas.height - paddleHeight, paddleWidth, paddleHeight);
+  ctx.fillStyle = paddleExtended ? "#ffff00" : "#0095DD";
+  ctx.fill();
+  ctx.closePath();
+
+  // 拡張効果の残り時間をバー表示
+  if (paddleExtended) {
+    const elapsed = Math.min(1, (Date.now() - paddleExtendStart)/15000);
+    ctx.fillStyle = "#ff0";
+    ctx.fillRect(paddleX, canvas.height - paddleHeight - 5, paddleWidth*(1-elapsed), 3);
+  }
+}
+
+function drawBalls() {
+  balls.forEach(ball => {
+    ctx.beginPath();
+    ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI*2);
+    ctx.fillStyle = ball.piercing ? "#ff00ff" : "#00ff99";
+    ctx.fill();
+    ctx.closePath();
+  });
+}
+
+function drawScore() {
+  ctx.font = "16px Arial";
+  ctx.fillStyle = "#fff";
+  ctx.fillText("Score: " + score, 8, 20);
+  ctx.fillText("Balls: " + balls.length, 380, 20);
+}
+
+function drawGameOver() {
+  ctx.fillStyle = "rgba(0,0,0,0.7)";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.font = "30px Arial";
+  ctx.fillStyle = "#ff0000";
+  ctx.textAlign = "center";
+  ctx.fillText("GAME OVER", canvas.width/2, canvas.height/2 - 20);
+  ctx.font = "20px Arial";
+  ctx.fillStyle = "#fff";
+  ctx.fillText("Score: " + score, canvas.width/2, canvas.height/2 + 20);
+}
+
+// 自然速度上昇（時間経過）
+let lastTime = Date.now();
+function updateBallSpeedByTime() {
+  const now = Date.now();
+  const delta = (now - lastTime)/1000; // 秒
+  lastTime = now;
+  balls.forEach(b => b.speed += 0.01 * delta); // 1秒で0.01増加
+}
+
+// メインループ
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  drawBricks();
+  drawPaddle();
+  drawBalls();
+  drawScore();
+
+  if (isGameOver) {
+    drawGameOver();
+    return;
+  }
+
+  updateBallSpeedByTime();
+
+  balls.forEach((ball, index) => {
+    collisionDetection(ball);
+
+    // 左右壁
+    if (ball.x + ball.dx * ball.speed > canvas.width - ball.radius || ball.x + ball.dx * ball.speed < ball.radius) {
+      ball.dx = -ball.dx;
+    }
+
+    // 上壁
+    if (ball.y + ball.dy * ball.speed < ball.radius) {
+      ball.dy = -ball.dy;
+    } else if (ball.y + ball.dy * ball.speed > canvas.height - ball.radius) {
+      // パドル判定
+      if (ball.x > paddleX && ball.x < paddleX + paddleWidth) {
+        // パドルのどこに当たったかで方向調整
+        const hitPos = (ball.x - paddleX) / paddleWidth; // 0~1
+        const angle = (hitPos - 0.5) * Math.PI / 3; // -60°~+60°
+        const speed = Math.sqrt(ball.dx*ball.dx + ball.dy*ball.dy);
+        ball.dx = speed * Math.sin(angle);
+        ball.dy = -speed * Math.cos(angle);
+
+        // パドルに当たったので貫通効果リセット
+        ball.piercing = false;
+      } else {
+        balls.splice(index, 1);
+        if (balls.length === 0) isGameOver = true;
+      }
+    }
+
+    ball.x += ball.dx * ball.speed;
+    ball.y += ball.dy * ball.speed;
+  });
+
+  if (rightPressed && paddleX < canvas.width - paddleWidth) paddleX += 7;
+  else if (leftPressed && paddleX > 0) paddleX -= 7;
+
+  requestAnimationFrame(draw);
+}
+
+// パドル拡張タイマー開始
+let paddleExtendStart = 0;
+function extendPaddle() {
+  if (paddleExtended) return;
+  paddleWidth *= 1.8;
+  paddleExtended = true;
+  paddleExtendStart = Date.now();
+  if (paddleExtendTimeout) clearTimeout(paddleExtendTimeout);
+  paddleExtendTimeout = setTimeout(() => {
+    paddleWidth /= 1.8;
+    paddleExtended = false;
+  }, 15000);
+}
+
+draw();
+</script>
+</body>
+</html>
+    
+  </body>
+  
+</html>
